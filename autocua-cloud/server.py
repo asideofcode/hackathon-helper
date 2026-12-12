@@ -241,40 +241,12 @@ def idle_frame():
     return _idle_frame
 
 
-_last_agent_url = None
-
-
-def preferred_page_url():
-    """URL of the page the agent last worked on — keeps the live view off stale tabs."""
-    global _last_agent_url
-    d = current["dir"]
-    if d:
-        index = d / "screens" / "index.jsonl"
-        if index.exists():
-            last = None
-            for line in index.read_text().splitlines():
-                if line.strip():
-                    last = line
-            if last:
-                try:
-                    url = json.loads(last).get("url") or None
-                    if url:
-                        _last_agent_url = url
-                        return url
-                except Exception:
-                    pass
-    return _last_agent_url
-
-
 @app.get("/screen.jpg", dependencies=[Depends(view_auth)])
 def screen():
-    prefer = preferred_page_url()
-    jpeg, target = cdp.current_screen(prefer_url=prefer)
+    jpeg, target = cdp.current_screen()
     headers = {"Cache-Control": "no-store"}
     if target:
         headers["X-Page-Url"] = target.get("url", "")[:500]
-    elif prefer:
-        headers["X-Page-Url"] = prefer[:500]
     return Response(jpeg or idle_frame(), media_type="image/jpeg", headers=headers)
 
 
@@ -283,7 +255,7 @@ def live_stream():
     def frames():
         last = None
         while True:
-            jpeg, _ = cdp.current_screen(quality=60, prefer_url=preferred_page_url())
+            jpeg, _ = cdp.current_screen(quality=60)
             jpeg = jpeg or idle_frame()
             if jpeg != last:
                 last = jpeg

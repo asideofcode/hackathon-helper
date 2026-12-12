@@ -12,6 +12,7 @@ SSH=(ssh -i "$KEY" -o StrictHostKeyChecking=accept-new "ubuntu@$HOST")
 [ -f "$TOKEN_FILE" ] || (umask 077; openssl rand -hex 24 > "$TOKEN_FILE")
 [ -f "$VIEW_TOKEN_FILE" ] || (umask 077; openssl rand -hex 16 > "$VIEW_TOKEN_FILE")
 
+PUBLIC_URL="${AUTOCUA_PUBLIC_URL:-http://$HOST:8080}"
 scp -i "$KEY" -o StrictHostKeyChecking=accept-new \
   "$DIR/server.py" "$DIR/runner.py" "$DIR/cdp.py" "$DIR/mcp_server.py" "ubuntu@$HOST:/tmp/"
 "${SSH[@]}" "sudo bash -s" <<EOF
@@ -23,7 +24,9 @@ umask 077
 cat > /etc/autocua-server.env <<ENV
 AUTOCUA_SERVER_TOKEN=$(cat "$TOKEN_FILE")
 AUTOCUA_VIEW_TOKEN=$(cat "$VIEW_TOKEN_FILE")
-AUTOCUA_PUBLIC_URL=${AUTOCUA_PUBLIC_URL:-http://127.0.0.1:18080}
+AUTOCUA_PUBLIC_URL=$PUBLIC_URL
+AUTOCUA_MCP_HOST=0.0.0.0
+AUTOCUA_MCP_PORT=8081
 AWS_BEDROCK_REGION=eu-west-2
 AWS_REGION=eu-west-2
 ENV
@@ -36,7 +39,7 @@ After=network-online.target
 User=autocua
 WorkingDirectory=/home/autocua
 EnvironmentFile=/etc/autocua-server.env
-ExecStart=/home/autocua/venv/bin/uvicorn server:app --host 127.0.0.1 --port 8080
+ExecStart=/home/autocua/venv/bin/uvicorn server:app --host 0.0.0.0 --port 8080
 Restart=on-failure
 
 [Install]

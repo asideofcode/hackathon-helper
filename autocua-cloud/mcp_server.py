@@ -19,12 +19,13 @@ import httpx
 import uvicorn
 from mcp.server.fastmcp import Context, FastMCP, Image
 from mcp.server.session import ServerSession
+from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ImageContent
 
 API = os.environ.get("AUTOCUA_API", "http://127.0.0.1:8080")
 TOKEN = os.environ["AUTOCUA_SERVER_TOKEN"]
 VIEW_TOKEN = os.environ.get("AUTOCUA_VIEW_TOKEN") or TOKEN
-# Where consumers reach the task API (for the live view link), e.g. through a tunnel.
+# Where consumers reach the task API (for the live view link).
 PUBLIC_URL = os.environ.get("AUTOCUA_PUBLIC_URL", "http://127.0.0.1:18080").rstrip("/")
 DONE = ("succeeded", "failed", "cancelled")
 
@@ -37,6 +38,8 @@ mcp = FastMCP(
         "wait_for_task until the state is succeeded, failed or cancelled. "
         "get_screenshot / read_resource show what the browser looks like right now."
     ),
+    # Public bind + bearer auth: allow any Host (DNS-rebinding guard would 421 the IP).
+    transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
 )
 
 
@@ -257,5 +260,6 @@ class BearerAuth:
 
 
 if __name__ == "__main__":
-    uvicorn.run(BearerAuth(mcp.streamable_http_app()), host="127.0.0.1",
+    uvicorn.run(BearerAuth(mcp.streamable_http_app()),
+                host=os.environ.get("AUTOCUA_MCP_HOST", "0.0.0.0"),
                 port=int(os.environ.get("AUTOCUA_MCP_PORT", "8081")))

@@ -30,22 +30,21 @@ def bedrock_token(region):
 
 
 def capture_screens(out_dir, stop):
-    """Save a JPEG of every open page in the agent's Chrome every few seconds,
-    skipping frames identical to the previous one for that tab."""
+    """Save a JPEG of the single sticky tab every few seconds (not every open tab)."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    last = {}
+    last = None
     n = 0
     while not stop.wait(SCREEN_EVERY_S):
-        for t in cdp.page_targets():
-            jpeg = cdp.screenshot(t)
-            if not jpeg or last.get(t["id"]) == jpeg:
-                continue
-            last[t["id"]] = jpeg
-            n += 1
-            (out_dir / f"{n:04d}.jpg").write_bytes(jpeg)
-            with open(out_dir / "index.jsonl", "a") as f:
-                f.write(json.dumps({"file": f"{n:04d}.jpg", "t": time.time(),
-                                    "url": t.get("url", ""), "title": t.get("title", "")}) + "\n")
+        jpeg, target = cdp.current_screen()
+        if not jpeg or jpeg == last:
+            continue
+        last = jpeg
+        n += 1
+        (out_dir / f"{n:04d}.jpg").write_bytes(jpeg)
+        with open(out_dir / "index.jsonl", "a") as f:
+            f.write(json.dumps({"file": f"{n:04d}.jpg", "t": time.time(),
+                                "url": (target or {}).get("url", ""),
+                                "title": (target or {}).get("title", "")}) + "\n")
 
 
 def main():
@@ -60,6 +59,8 @@ def main():
     kwargs = dict(mode=req["mode"], provider=req["provider"], model=req["model"],
                   task=req["task"])
     if req["mode"] == "browser":
+        # Drop leftover tabs from earlier runs so the live view stays on one tab.
+        cdp.close_all_pages()
         kwargs.update(headless=True, browser_port=cdp.CDP_PORT)
     if req.get("speed"):
         kwargs["speed"] = req["speed"]

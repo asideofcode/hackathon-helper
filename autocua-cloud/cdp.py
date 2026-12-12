@@ -1,4 +1,9 @@
-"""Screenshots of the agent's Chrome over its DevTools port."""
+"""Screenshots of the agent's Chrome over its DevTools port.
+
+The live view sticks to one tab (the one the agent is using). Extra tabs from
+earlier runs are closed at the start of each browser task so the preview
+does not jump around.
+"""
 import base64
 import json
 import time
@@ -6,12 +11,24 @@ import urllib.request
 
 CDP_PORT = 9222
 
+# Target id of the tab the live view is locked to. Reset when a new task starts.
+_sticky_id = None
 
-def page_targets(port=CDP_PORT):
-    """Open page targets the agent can work in (not chrome:// / about:blank)."""
+
+def reset_sticky():
+    global _sticky_id
+    _sticky_id = None
+
+
+def _json(path, port=CDP_PORT):
+    with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=2) as r:
+        return json.load(r)
+
+
+def all_page_targets(port=CDP_PORT, include_blank=False):
+    """Every page target, including about:blank when include_blank is set."""
     try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json", timeout=2) as r:
-            targets = json.load(r)
+        targets = _json("/json", port)
     except Exception:
         return []
     out = []
@@ -21,10 +38,36 @@ def page_targets(port=CDP_PORT):
         url = t.get("url", "")
         if url.startswith(("chrome:", "chrome-untrusted:", "devtools:")):
             continue
-        if url.startswith("about:"):
+        if not include_blank and url.startswith("about:"):
             continue
         out.append(t)
     return out
+
+
+def page_targets(port=CDP_PORT):
+    """Real pages the agent works in (not about:blank / chrome://)."""
+    return all_page_targets(port, include_blank=False)
+
+
+def close_target(target_id, port=CDP_PORT):
+    """Close one tab via Chrome's HTTP helper."""
+    try:
+        urllib.request.urlopen(f"http://127.0.0.1:{port}/json/close/{target_id}", timeout=3).read()
+        return True
+    except Exception:
+        return False
+
+
+def close_all_pages(port=CDP_PORT):
+    """Close every page tab so the next AutoCua run starts on a clean browser.
+
+    Chrome stays up on the debugging port; AutoCua opens a fresh tab when it runs.
+    """
+    reset_sticky()
+    # Include about:blank so leftover AutoCua splash tabs go too.
+    for t in all_page_targets(port, include_blank=True):
+        close_target(t["id"], port)
+    time.sleep(0.3)
 
 
 def _cdp_call(target, method, params=None, timeout=5):
@@ -53,48 +96,79 @@ def screenshot(target, quality=70):
         return None
 
 
-def page_focus(target):
-    """How likely this tab is the one in front: 2 focused, 1 visible, 0 otherwise."""
+def page_meta(target):
+    """(focus_score, url) — 2 focused, 1 visible, 0 otherwise."""
     try:
         result = _cdp_call(target, "Runtime.evaluate", {
             "expression": "({f: document.hasFocus(), v: document.visibilityState, u: location.href})",
             "returnByValue": True,
         }, timeout=2)
         val = (result or {}).get("result", {}).get("value") or {}
+        url = val.get("u") or target.get("url", "")
         if val.get("f"):
-            return 2, val.get("u") or target.get("url", "")
+            return 2, url
         if val.get("v") == "visible":
-            return 1, val.get("u") or target.get("url", "")
-        return 0, val.get("u") or target.get("url", "")
+            return 1, url
+        return 0, url
     except Exception:
         return 0, target.get("url", "")
 
 
-def current_screen(quality=70, prefer_url=None):
-    """(jpeg, target) for the page the agent is using.
+def _pick_target(targets):
+    """Choose one tab and stick to it.
 
-    Prefers, in order: a URL match for prefer_url (from the task's latest saved
-    screen), the focused tab, a visible tab, then the first page that answers.
+    Stay on the sticky tab unless it closed, it is still about:blank while a
+    real page exists (upgrade), or another tab clearly has focus (the agent
+    switched). Do not bounce between background tabs.
     """
+    global _sticky_id
+    by_id = {t["id"]: t for t in targets}
+    real = [t for t in targets if not t.get("url", "").startswith("about:")]
+
+    focused = None
+    for t in targets:
+        score, _ = page_meta(t)
+        if score >= 2:
+            focused = t
+            break
+
+    if focused and focused["id"] != _sticky_id:
+        _sticky_id = focused["id"]
+        return focused
+
+    if _sticky_id and _sticky_id in by_id:
+        sticky = by_id[_sticky_id]
+        if sticky.get("url", "").startswith("about:") and real:
+            _sticky_id = real[0]["id"]
+            return real[0]
+        return sticky
+
+    chosen = (real[0] if real else None) or (targets[0] if targets else None)
+    if chosen:
+        _sticky_id = chosen["id"]
+    return chosen
+
+
+def current_screen(quality=70, prefer_url=None):
+    """(jpeg, target) for the single tab the live view is locked to.
+
+    prefer_url is ignored for picking (kept for call-site compatibility); the
+    sticky tab is the source of truth so the preview does not jump.
+    """
+    del prefer_url  # sticky tab only — URL hints used to cause tab thrashing
     targets = page_targets()
+    if not targets:
+        # Fall back to about:blank so we still show something mid-navigation.
+        targets = all_page_targets(include_blank=True)
     if not targets:
         return None, None
 
-    ranked = []
-    for t in targets:
-        score, url = page_focus(t)
-        if prefer_url:
-            # Same origin/path prefix counts — agent may add a hash or query.
-            if url == prefer_url or url.startswith(prefer_url) or prefer_url.startswith(url):
-                score += 10
-            elif prefer_url.rstrip("/") in url or url.rstrip("/") in prefer_url:
-                score += 5
-        ranked.append((score, t, url))
-    ranked.sort(key=lambda x: x[0], reverse=True)
+    chosen = _pick_target(targets)
+    if not chosen:
+        return None, None
 
-    for score, t, url in ranked:
-        jpeg = screenshot(t, quality)
-        if jpeg:
-            t = {**t, "url": url or t.get("url", "")}
-            return jpeg, t
-    return None, None
+    score, url = page_meta(chosen)
+    jpeg = screenshot(chosen, quality)
+    if not jpeg:
+        return None, None
+    return jpeg, {**chosen, "url": url or chosen.get("url", "")}
