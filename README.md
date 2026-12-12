@@ -55,4 +55,4 @@ Ports: room server `4646`, canvas `3737`.
 
 ## Cloud computer (MCP)
 
-Shared remote browser agent on EC2. Teammates: see **[autocua-cloud/README.md](autocua-cloud/README.md)** for how to open the tunnel and add the MCP server in Cursor.
+Shared remote browser agent on EC2. **Consumers (Cursor / MCP only):** see **[autocua-cloud/MCP.md](autocua-cloud/MCP.md)**. Ops and demo UI: [autocua-cloud/README.md](autocua-cloud/README.md).

@@ -2,6 +2,8 @@
 
 Shared remote browser agent for the team. It runs on an AWS EC2 box; you connect from your laptop over SSH, then point Cursor (or any MCP client) at the local MCP endpoint.
 
+**MCP consumers only:** use **[MCP.md](MCP.md)** — tunnel, Cursor config, tools. Nothing else required.
+
 **You do not install AutoCua.** You only need the SSH key, the bearer token, and the instance IP (ask whoever is running the box).
 
 ---
