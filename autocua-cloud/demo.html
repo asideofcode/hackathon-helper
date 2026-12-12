@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AutoCua cloud — live demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0e1114;
+    --panel: #161b20;
+    --line: #2a323a;
+    --text: #e6ebe8;
+    --muted: #8b969e;
+    --accent: #d4a017;
+    --go: #3d9a6a;
+    --stop: #c45c4a;
+    --ok: #6bcf8e;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: "IBM Plex Sans", system-ui, sans-serif;
+    background:
+      radial-gradient(1200px 600px at 10% -10%, #1a2420 0%, transparent 55%),
+      radial-gradient(900px 500px at 100% 0%, #1c1810 0%, transparent 50%),
+      var(--bg);
+    color: var(--text);
+    display: grid;
+    grid-template-rows: auto 1fr;
+  }
+  header {
+    display: flex;
+    align-items: baseline;
+    gap: 1rem;
+    padding: 0.9rem 1.25rem;
+    border-bottom: 1px solid var(--line);
+  }
+  header h1 {
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    margin: 0;
+  }
+  header .sub { color: var(--muted); font-size: 0.85rem; }
+  header .pill {
+    margin-left: auto;
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 0.75rem;
+    color: var(--muted);
+    border: 1px solid var(--line);
+    padding: 0.25rem 0.55rem;
+  }
+  header .pill.ok { color: var(--ok); border-color: #2f5a42; }
+  header .pill.bad { color: var(--stop); border-color: #5a322c; }
+
+  main {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+    gap: 0;
+    min-height: 0;
+  }
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; grid-template-rows: 45vh 1fr; }
+  }
+
+  .stage {
+    position: relative;
+    background: #050607;
+    border-right: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .stage img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: #050607;
+    display: block;
+  }
+  .stage .badge {
+    position: absolute;
+    top: 0.75rem;
+    left: 0.75rem;
+    z-index: 2;
+    font: 0.7rem/1 "IBM Plex Mono", monospace;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #04140c;
+    background: var(--accent);
+    padding: 0.3rem 0.5rem;
+  }
+  .stage .badge.off { background: var(--line); color: var(--muted); }
+  .stage .url {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    z-index: 2;
+    padding: 0.45rem 0.75rem;
+    font: 0.72rem/1.3 "IBM Plex Mono", monospace;
+    color: #c8d0d6;
+    background: linear-gradient(transparent, rgba(0,0,0,0.75));
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .stage .empty {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: grid;
+    place-content: center;
+    color: var(--muted);
+    font-size: 0.95rem;
+    text-align: center;
+    padding: 2rem;
+    pointer-events: none;
+    background: #050607;
+  }
+  .stage .empty.hidden { display: none; }
+  .stage .empty strong { color: var(--text); font-weight: 500; display: block; margin-bottom: 0.35rem; }
+
+  .side {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    min-height: 0;
+    background: var(--panel);
+  }
+
+  form {
+    display: grid;
+    gap: 0.65rem;
+    padding: 1rem 1.1rem;
+    border-bottom: 1px solid var(--line);
+  }
+  label {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+  }
+  textarea {
+    width: 100%;
+    min-height: 5.5rem;
+    resize: vertical;
+    background: #0e1216;
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 0;
+    padding: 0.7rem 0.8rem;
+    font: 0.95rem/1.45 "IBM Plex Sans", system-ui, sans-serif;
+  }
+  textarea:focus { outline: 1px solid var(--accent); border-color: var(--accent); }
+  .row { display: flex; gap: 0.5rem; align-items: center; }
+  .row select {
+    background: #0e1216;
+    color: var(--text);
+    border: 1px solid var(--line);
+    padding: 0.45rem 0.55rem;
+    font: 0.85rem "IBM Plex Mono", monospace;
+  }
+  button {
+    font: 0.85rem/1 "IBM Plex Sans", system-ui, sans-serif;
+    font-weight: 600;
+    border: 0;
+    padding: 0.65rem 1rem;
+    cursor: pointer;
+  }
+  button.go { background: var(--go); color: #04140c; }
+  button.go:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.stop { background: transparent; color: var(--stop); border: 1px solid var(--stop); }
+  button.stop:disabled { opacity: 0.35; cursor: not-allowed; }
+  .examples {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+  .examples button {
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid var(--line);
+    font-weight: 400;
+    font-size: 0.75rem;
+    padding: 0.3rem 0.5rem;
+  }
+  .examples button:hover { color: var(--text); border-color: var(--muted); }
+
+  .feed {
+    overflow: auto;
+    padding: 0.75rem 1.1rem 1rem;
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 0.78rem;
+    line-height: 1.45;
+  }
+  .feed .meta {
+    color: var(--muted);
+    margin-bottom: 0.75rem;
+  }
+  .step {
+    border-left: 2px solid var(--line);
+    padding: 0.35rem 0 0.55rem 0.7rem;
+    margin-bottom: 0.35rem;
+  }
+  .step .n { color: var(--accent); }
+  .step .goal { color: var(--text); }
+  .step .acts { color: var(--muted); margin-top: 0.15rem; }
+  .answer {
+    margin-top: 0.75rem;
+    padding: 0.75rem;
+    background: #0e1216;
+    border: 1px solid #2f5a42;
+    white-space: pre-wrap;
+    font-family: "IBM Plex Sans", system-ui, sans-serif;
+    font-size: 0.9rem;
+    line-height: 1.5;
+  }
+  .answer.err { border-color: #5a322c; }
+
+  footer {
+    border-top: 1px solid var(--line);
+    padding: 0.55rem 1.1rem;
+    font-size: 0.75rem;
+    color: var(--muted);
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+  }
+  footer code { color: var(--text); font-family: "IBM Plex Mono", monospace; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>AutoCua cloud</h1>
+    <span class="sub">live computer-use demo</span>
+    <span id="health" class="pill">checking…</span>
+  </header>
+
+  <main>
+    <section class="stage" aria-label="Live browser">
+      <span class="badge off" id="badge">idle</span>
+      <div class="empty" id="empty">
+        <strong>Live browser view</strong>
+        Waiting for the first frame from the cloud Chrome…
+      </div>
+      <img id="live" alt="Live agent browser" width="1920" height="1080">
+      <div class="url" id="pageUrl"></div>
+    </section>
+
+    <section class="side">
+      <form id="form">
+        <label for="task">Task</label>
+        <textarea id="task" placeholder="What should the cloud browser do?" required>Go to news.ycombinator.com and tell me the titles and points of the top 3 stories.</textarea>
+        <div class="examples">
+          <button type="button" data-ex="Go to wikipedia.org, search for 'Amazon Elastic Compute Cloud', and tell me the initial release date from the article.">Wikipedia EC2</button>
+          <button type="button" data-ex="Open example.com and quote the first paragraph on the page.">example.com</button>
+          <button type="button" data-ex="Go to https://news.ycombinator.com/newest and summarise the top 3 brand-new posts in one sentence each.">HN newest</button>
+        </div>
+        <div class="row">
+          <select id="model" title="Model">
+            <option value="claude-opus-4.7">claude-opus-4.7</option>
+            <option value="claude-opus-4.6">claude-opus-4.6</option>
+            <option value="claude-sonnet-4.6">claude-sonnet-4.6</option>
+          </select>
+          <button class="go" id="run" type="submit">Run</button>
+          <button class="stop" id="cancel" type="button" disabled>Cancel</button>
+        </div>
+      </form>
+
+      <div class="feed" id="feed">
+        <div class="meta">No task yet.</div>
+      </div>
+
+      <footer>
+        <span>API proxied via local tunnel</span>
+        <span>stream <code>/live.mjpg</code></span>
+        <span id="taskId"></span>
+      </footer>
+    </section>
+  </main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const feed = $("feed");
+const live = $("live");
+const empty = $("empty");
+const badge = $("badge");
+let currentId = null;
+let pollTimer = null;
+let frameTimer = null;
+let seenStep = 0;
+let lastBlob = null;
+
+document.querySelectorAll("[data-ex]").forEach((btn) => {
+  btn.addEventListener("click", () => { $("task").value = btn.dataset.ex; });
+});
+
+async function api(path, opts) {
+  const r = await fetch("/api" + path, opts);
+  if (!r.ok) throw new Error(await r.text() || r.statusText);
+  const ct = r.headers.get("content-type") || "";
+  return ct.includes("json") ? r.json() : r.text();
+}
+
+async function checkHealth() {
+  try {
+    const h = await api("/health");
+    $("health").textContent = h.running ? `running ${h.running}` : "ready";
+    $("health").className = "pill ok";
+    badge.textContent = h.running ? "live" : "idle";
+    badge.className = h.running ? "badge" : "badge off";
+  } catch (e) {
+    $("health").textContent = "offline — open tunnel";
+    $("health").className = "pill bad";
+    badge.textContent = "offline";
+    badge.className = "badge off";
+  }
+}
+
+// Poll JPEG frames instead of MJPEG — works in Cursor preview and every browser.
+async function pullFrame() {
+  try {
+    const r = await fetch("/screen.jpg?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) return;
+    const url = r.headers.get("X-Page-Url") || "";
+    if (url) $("pageUrl").textContent = url;
+    const blob = await r.blob();
+    if (blob.size < 100) return;
+    const obj = URL.createObjectURL(blob);
+    live.onload = () => {
+      if (lastBlob) URL.revokeObjectURL(lastBlob);
+      lastBlob = obj;
+      empty.classList.add("hidden");
+    };
+    live.src = obj;
+  } catch (_) {}
+}
+
+function startLive() {
+  if (frameTimer) return;
+  pullFrame();
+  frameTimer = setInterval(pullFrame, 500);
+}
+
+function stopLive() {
+  // keep polling so the last page stays visible between tasks
+}
+
+function render(status, steps) {
+  const lines = [];
+  lines.push(`<div class="meta">${status.state} · ${status.model || ""} · ${status.seconds != null ? status.seconds + "s" : "…"}</div>`);
+  for (const s of steps) {
+    const acts = (s.actions || []).join(", ") || "thinking";
+    lines.push(`<div class="step"><div><span class="n">#${s.step}</span> <span class="goal">${esc(s.goal || "")}</span></div><div class="acts">${esc(acts)}</div></div>`);
+  }
+  if (status.answer) {
+    const cls = status.state === "succeeded" ? "answer" : "answer err";
+    lines.push(`<div class="${cls}">${esc(status.answer)}</div>`);
+  } else if (status.note) {
+    lines.push(`<div class="answer err">${esc(status.note)}</div>`);
+  }
+  feed.innerHTML = lines.join("");
+  feed.scrollTop = feed.scrollHeight;
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+}
+
+async function poll() {
+  if (!currentId) return;
+  try {
+    const [status, steps] = await Promise.all([
+      api("/tasks/" + currentId),
+      api("/tasks/" + currentId + "/steps?since=" + seenStep),
+    ]);
+    if (steps.length) seenStep = steps[steps.length - 1].step;
+    // merge: re-fetch all steps for stable render
+    const all = await api("/tasks/" + currentId + "/steps?since=0");
+    const sum = {
+      state: status.state,
+      model: status.model,
+      seconds: status.started ? Math.round((status.finished || Date.now()/1000) - status.started) : null,
+      answer: status.result && status.result.message,
+      note: status.note,
+    };
+    render(sum, all);
+    $("health").textContent = status.state;
+    if (["succeeded", "failed", "cancelled"].includes(status.state)) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+      $("run").disabled = false;
+      $("cancel").disabled = true;
+      stopLive();
+      checkHealth();
+    }
+  } catch (e) {
+    feed.innerHTML += `<div class="answer err">${esc(e.message)}</div>`;
+  }
+}
+
+$("form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("run").disabled = true;
+  $("cancel").disabled = false;
+  seenStep = 0;
+  feed.innerHTML = `<div class="meta">queuing…</div>`;
+  startLive();
+  badge.textContent = "live";
+  badge.className = "badge";
+  try {
+    const created = await api("/tasks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        task: $("task").value.trim(),
+        model: $("model").value,
+        mode: "browser",
+      }),
+    });
+    currentId = created.id;
+    $("taskId").textContent = "task " + currentId;
+    if (pollTimer) clearInterval(pollTimer);
+    pollTimer = setInterval(poll, 1500);
+    poll();
+  } catch (err) {
+    feed.innerHTML = `<div class="answer err">${esc(err.message)}</div>`;
+    $("run").disabled = false;
+    $("cancel").disabled = true;
+  }
+});
+
+$("cancel").addEventListener("click", async () => {
+  if (!currentId) return;
+  try { await api("/tasks/" + currentId + "/cancel", { method: "POST" }); }
+  catch (_) {}
+});
+
+checkHealth();
+setInterval(checkHealth, 8000);
+startLive(); // show frames immediately — works in Cursor preview (JPEG poll, not MJPEG)
+</script>
+</body>
+</html>
