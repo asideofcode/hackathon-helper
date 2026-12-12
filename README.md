@@ -29,3 +29,7 @@ One person clicks **Start room**: the canvas, the agent, and transcription all r
 | ⌘⇧H | Show / hide the floating pill |
 
 Ports: room server `4646`, canvas `3737`.
+
+## Cloud computer (MCP)
+
+Shared remote browser agent on EC2. Teammates: see **[autocua-cloud/README.md](autocua-cloud/README.md)** for how to open the tunnel and add the MCP server in Cursor.

@@ -1,114 +1,59 @@
 # AutoCua cloud computer
 
-A remote Linux box running [AutoCua](https://github.com/ComputerUseAgent/AutoCua) (headless Chrome + AI agent), with:
+Shared remote browser agent for the team. It runs on an AWS EC2 box; you connect from your laptop over SSH, then point Cursor (or any MCP client) at the local MCP endpoint.
 
-- a small **task API**
-- an **MCP server** (streamable HTTP) for agents / download-stream clients
-- a **local demo UI** that shows the live browser while a task runs
-
-Model calls go through **AWS Bedrock** on the instance role. No API keys are stored on the box.
+**You do not install AutoCua.** You only need the SSH key, the bearer token, and the instance IP (ask whoever is running the box).
 
 ---
 
-## Quick start (demo UI)
+## Connect to the MCP (teammates)
 
-You need: AWS CLI credentials that can use the existing EC2 instance (or create a new one), an SSH key at `~/.ssh/autocua-computer.pem`, and the server token at `~/.autocua-cloud-token` (created by `deploy.sh`).
+### 1. Get these three things from the person who set it up
+
+| Thing | What it looks like |
+|---|---|
+| Instance IP | e.g. `<public-ip>` |
+| SSH private key | file `autocua-computer.pem` |
+| Bearer token | long hex string |
+
+Put the key at `~/.ssh/autocua-computer.pem` and lock it down:
+
+```bash
+chmod 600 ~/.ssh/autocua-computer.pem
+```
+
+Save the token:
+
+```bash
+umask 077
+echo 'PASTE_TOKEN_HERE' > ~/.autocua-cloud-token
+```
+
+If SSH is refused, your public IP is not in the security group yet — send them the output of:
+
+```bash
+curl -s https://checkip.amazonaws.com
+```
+
+### 2. Open the tunnel
 
 ```bash
 cd autocua-cloud
-
-# Public IP of the running instance
-export AUTOCUA_HOST=<public-ip>
-
-# Opens an SSH tunnel (API :18080, MCP :18081), then serves the UI
-python3 demo_server.py
+export AUTOCUA_HOST=PASTE_IP_HERE
+./ac.sh tunnel
 ```
 
-Open **http://127.0.0.1:8765/** — type a task, hit **Run**, and watch the left-hand live view.
+That forwards:
 
-CLI instead of the UI:
+- MCP → `http://127.0.0.1:18081/mcp`
+- Task API → `http://127.0.0.1:18080`
+- Live browser view → `http://127.0.0.1:18080/live?token=…` (optional)
 
-```bash
-export AUTOCUA_HOST=...
-./ac.sh run "Go to news.ycombinator.com and list the top 3 stories"
-./ac.sh list
-./ac.sh log <task-id>
-./ac.sh screens <task-id>
-./ac.sh tunnel          # print local URLs only (also opens the tunnel)
-```
+Leave that terminal alone (or run any `./ac.sh` / `demo_server.py` command; they reopen the tunnel if needed).
 
----
+### 3. Add the MCP server in Cursor
 
-## What runs where
-
-| Piece | Where | Port |
-|---|---|---|
-| AutoCua + Chrome (headless) | EC2 Ubuntu | — |
-| Task API (`server.py`) | EC2, localhost only | `8080` |
-| MCP server (`mcp_server.py`) | EC2, localhost only | `8081` |
-| SSH tunnel | your laptop | `18080` → API, `18081` → MCP |
-| Demo UI (`demo_server.py`) | your laptop | `8765` |
-
-Nothing on the instance is exposed to the public internet except SSH (locked to your IP in the security group).
-
----
-
-## First-time setup (new EC2)
-
-If you do not already have an instance:
-
-1. Create an IAM role/instance profile that can call Bedrock (`bedrock:InvokeModel`, etc.).
-2. Launch Ubuntu 24.04 (`m7i.large` or similar), 40 GB disk, attach that profile, allow SSH from your IP only.
-3. Pass `setup.sh` as user-data (or run it once over SSH). It installs Chrome, Python, AutoCua, and the `autocua` user.
-4. From this folder:
-
-```bash
-export AUTOCUA_HOST=<public-ip>
-./deploy.sh "$AUTOCUA_HOST"
-```
-
-That copies `server.py`, `runner.py`, `cdp.py`, and `mcp_server.py`, installs deps, and starts `autocua-server` + `autocua-mcp` via systemd. Tokens are written to:
-
-- `~/.autocua-cloud-token` — API + MCP bearer token  
-- `~/.autocua-cloud-view-token` — live view / MJPEG token  
-
----
-
-## Task API
-
-Base URL (through the tunnel): `http://127.0.0.1:18080`  
-Header: `Authorization: Bearer <token from ~/.autocua-cloud-token>`
-
-| Method | Path | Purpose |
-|---|---|---|
-| `POST` | `/tasks` | Queue a task `{ "task", "mode", "model" }` |
-| `GET` | `/tasks` | Recent tasks |
-| `GET` | `/tasks/{id}` | Status + answer |
-| `GET` | `/tasks/{id}/steps` | Agent steps so far |
-| `POST` | `/tasks/{id}/cancel` | Stop a run |
-| `GET` | `/tasks/{id}/log` | Raw agent log |
-| `GET` | `/screen.jpg?token=…` | Current browser JPEG |
-| `GET` | `/live.mjpg?token=…` | Continuous MJPEG stream |
-| `GET` | `/live?token=…` | Tiny HTML page wrapping the MJPEG |
-
-Default model: `claude-opus-4.7` (Bedrock). Mode: `browser` (headless Chrome) or `coder`.
-
----
-
-## MCP server
-
-Endpoint (through the tunnel): `http://127.0.0.1:18081/mcp`  
-Same bearer token as the task API.
-
-**Tools:** `start_task`, `wait_for_task`, `run_task`, `get_task`, `get_task_steps`, `get_screenshot`, `cancel_task`, `list_tasks`, `get_live_view_url`
-
-**Live computer use over MCP**
-
-1. **Progress notifications** — each agent step while `wait_for_task` / `run_task` runs  
-2. **Resource** `autocua://screen/live` — current JPEG (poll or subscribe)  
-3. **`mjpeg_url`** — raw multipart JPEG stream for a download-stream client, `<img>`, ffmpeg, etc.
-
-Example client config:
+Cursor → Settings → MCP → add a server (or edit your MCP config JSON):
 
 ```json
 {
@@ -116,14 +61,61 @@ Example client config:
     "autocua-computer": {
       "url": "http://127.0.0.1:18081/mcp",
       "headers": {
-        "Authorization": "Bearer YOUR_TOKEN"
+        "Authorization": "Bearer PASTE_TOKEN_HERE"
       }
     }
   }
 }
 ```
 
-Smoke test (with the tunnel open):
+Use the same token as in `~/.autocua-cloud-token`. Reload MCP / restart Cursor if the tools do not appear.
+
+### 4. Use it
+
+Ask the agent to use the **autocua-computer** tools, for example:
+
+- `start_task` — queue work; returns `live_url` / `mjpeg_url` so you can watch
+- `wait_for_task` — wait and stream step progress
+- `run_task` — start + wait in one call (fine for short jobs)
+- `get_screenshot` — current browser frame
+- `cancel_task` / `list_tasks`
+
+Example prompt: *“Using autocua-computer, open Hacker News and tell me the top 3 stories.”*
+
+**Watch live (optional):**
+
+```bash
+python3 demo_server.py
+# → http://127.0.0.1:8765/
+```
+
+Or open the `live_url` / `mjpeg_url` returned by `start_task`.
+
+---
+
+## Tools at a glance
+
+| Tool | What it does |
+|---|---|
+| `start_task` | Queue a browser (or coder) task; returns id + live URLs |
+| `wait_for_task` | Poll until done; streams each agent step as progress |
+| `run_task` | `start` + `wait`; returns answer + final screenshot |
+| `get_task` | Status / answer for one id |
+| `get_task_steps` | Goals and actions so far |
+| `get_screenshot` | JPEG of the cloud Chrome right now |
+| `get_live_view_url` | HTML + MJPEG + MCP resource URIs |
+| `cancel_task` | Stop a queued/running task |
+| `list_tasks` | Recent tasks |
+
+Resource: `autocua://screen/live` — current JPEG frame.
+
+Default model: `claude-opus-4.7` on Bedrock (no personal API key needed).
+
+---
+
+## Smoke test without Cursor
+
+With the tunnel open:
 
 ```bash
 python3 smoke_mcp.py "Go to example.com and quote the first paragraph"
@@ -131,34 +123,16 @@ python3 smoke_mcp.py "Go to example.com and quote the first paragraph"
 
 ---
 
-## Files
-
-| File | Role |
-|---|---|
-| `setup.sh` | First-boot install on Ubuntu (Chrome, uv, AutoCua) |
-| `deploy.sh` | Copy code + (re)start systemd services |
-| `server.py` | Task queue, live screen, MJPEG |
-| `runner.py` | One AutoCua run per task |
-| `cdp.py` | Chrome DevTools screenshots (follows the agent's tab) |
-| `mcp_server.py` | MCP over streamable HTTP |
-| `ac.sh` | CLI + tunnel helper |
-| `demo_server.py` / `demo.html` | Local live demo UI |
-| `smoke_mcp.py` | Quick MCP client check |
-
----
-
-## Ops notes
-
-**Cost:** an `m7i.large` is on the order of ~$0.12/hour while running, plus Bedrock usage. Stop when idle:
+## Ops (for whoever runs the box)
 
 ```bash
-aws ec2 stop-instances --instance-ids <id>
+export AUTOCUA_HOST=<public-ip>
+./deploy.sh "$AUTOCUA_HOST"    # push code + restart services
+./ac.sh run "…"                # CLI task
 ```
 
-After a stop/start the public IP changes — update `AUTOCUA_HOST`.
+First-time machine setup: `setup.sh` as EC2 user-data (Chrome, Python, AutoCua). IAM instance profile needs Bedrock invoke. SSH security group: only teammate IPs.
 
-**SSH IP changed?** Re-authorize your current IP on the `autocua-computer` security group.
+Stop the instance when idle to save money; after start the public IP may change — update `AUTOCUA_HOST` for everyone.
 
-**Tunnel:** `./ac.sh tunnel` (or any `./ac.sh` / `demo_server.py` command) forwards local `18080` and `18081`. Tokens never leave your machine in the demo UI; the demo server proxies with them.
-
-**Stuck model:** Sonnet sometimes returns “thinking” with no actions; the API kills a run after several empty steps. Prefer Opus (`claude-opus-4.7`) for reliability.
+Tokens live only on laptops (`~/.autocua-cloud-*`) and on the instance env file — **do not commit them**.
