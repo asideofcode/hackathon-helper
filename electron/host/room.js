@@ -21,7 +21,7 @@ export class Room {
     this.streams = new Map(); // clientId -> ScribeStream
     this.listeners = { utterance: [], proposalApproved: [], trigger: [], draftDecision: [] };
     this.state = {
-      approvalMode: 'majority',
+      approvalMode: 'auto',
       directSkipsApproval: true,
       drafting: true,
       draft: null,
