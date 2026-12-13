@@ -1,10 +1,23 @@
 # AutoCua cloud — MCP consumer guide
 
-Shared cloud browser agent. No install, no tunnel — paste this into Cursor and go.
+Shared cloud browser agent. You need the instance IP, SSH key, and bearer token from whoever runs the box (never stored in this repo). Prefer the SSH tunnel so ports 8080/8081 stay closed to the internet.
+
+Full connect steps: [README.md](README.md). Deploy / ops: [DEPLOY.md](DEPLOY.md).
 
 ---
 
-## Cursor MCP config
+## 1. Tunnel
+
+```bash
+export AUTOCUA_HOST=<public-ip>
+./ac.sh tunnel
+```
+
+MCP is then at `http://127.0.0.1:18081/mcp`.
+
+---
+
+## 2. Cursor MCP config
 
 Settings → MCP → add:
 
@@ -12,7 +25,7 @@ Settings → MCP → add:
 {
   "mcpServers": {
     "autocua-computer": {
-      "url": "http://<public-ip>:8081/mcp",
+      "url": "http://127.0.0.1:18081/mcp",
       "headers": {
         "Authorization": "Bearer PASTE_TOKEN_HERE"
       }
@@ -21,10 +34,9 @@ Settings → MCP → add:
 }
 ```
 
-Reload MCP if the tools do not appear.
+Use the same value as in `~/.autocua-cloud-token`. Reload MCP if the tools do not appear.
 
-**Live browser (optional):** open  
-`http://<public-ip>:8080/live?token=PASTE_VIEW_TOKEN_HERE`
+**Live browser (optional):** after `./ac.sh tunnel`, open the URL printed by `./ac.sh tunnel` (uses `~/.autocua-cloud-view-token`), or run `python3 demo_server.py` → `http://127.0.0.1:8765/`.
 
 ---
 

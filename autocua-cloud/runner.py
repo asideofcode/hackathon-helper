@@ -59,8 +59,9 @@ def main():
     kwargs = dict(mode=req["mode"], provider=req["provider"], model=req["model"],
                   task=req["task"])
     if req["mode"] == "browser":
-        # Drop leftover tabs from earlier runs so the live view stays on one tab.
-        cdp.close_all_pages()
+        # Kill leftover Chrome so AutoCua gets a clean DevTools port (closing
+        # tabs alone can leave :9222 held with no working endpoint).
+        cdp.kill_chrome()
         kwargs.update(headless=True, browser_port=cdp.CDP_PORT)
     if req.get("speed"):
         kwargs["speed"] = req["speed"]

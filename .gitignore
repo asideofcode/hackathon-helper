@@ -3,3 +3,10 @@ dist
 .env
 .DS_Store
 release
+
+# AutoCua / local secrets — never commit
+*.pem
+.autocua-cloud-token
+.autocua-cloud-view-token
+**/autocua-ip
+/tmp/autocua-ip

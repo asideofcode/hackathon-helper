@@ -6,6 +6,7 @@ does not jump around.
 """
 import base64
 import json
+import os
 import time
 import urllib.request
 
@@ -59,15 +60,44 @@ def close_target(target_id, port=CDP_PORT):
 
 
 def close_all_pages(port=CDP_PORT):
-    """Close every page tab so the next AutoCua run starts on a clean browser.
-
-    Chrome stays up on the debugging port; AutoCua opens a fresh tab when it runs.
-    """
+    """Close every page tab (kept for callers that only want tabs gone)."""
     reset_sticky()
-    # Include about:blank so leftover AutoCua splash tabs go too.
     for t in all_page_targets(port, include_blank=True):
         close_target(t["id"], port)
     time.sleep(0.3)
+
+
+def kill_chrome():
+    """Hard-reset the agent's Chrome so the next run gets a fresh DevTools port.
+
+    Closing every tab can leave Chrome holding :9222 with no working endpoint;
+    AutoCua then fails with ScannerError. Kill the process instead — AutoCua
+    relaunches Chrome on the next browser task.
+    """
+    import signal
+    import subprocess
+
+    reset_sticky()
+    try:
+        out = subprocess.check_output(["pgrep", "-f", f"remote-debugging-port={CDP_PORT}"],
+                                      text=True)
+        pids = [int(p) for p in out.split() if p.strip().isdigit()]
+    except (subprocess.CalledProcessError, ValueError):
+        pids = []
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    # Wait until the port is free (up to ~5s).
+    deadline = time.time() + 5
+    while time.time() < deadline:
+        try:
+            urllib.request.urlopen(f"http://127.0.0.1:{CDP_PORT}/json/version", timeout=0.5)
+            time.sleep(0.2)
+        except Exception:
+            return
+    # Last resort: something still answers — ignore and let AutoCua attach.
 
 
 def _cdp_call(target, method, params=None, timeout=5):

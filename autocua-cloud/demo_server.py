@@ -23,6 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 DIR = Path(__file__).resolve().parent
+# Default: API via SSH tunnel (./ac.sh tunnel). Override with AUTOCUA_API if needed.
 API = os.environ.get("AUTOCUA_API", "http://127.0.0.1:18080")
 PORT = int(os.environ.get("AUTOCUA_DEMO_PORT", "8765"))
 TOKEN = Path.home().joinpath(".autocua-cloud-token").read_text().strip()
@@ -155,11 +156,6 @@ class Handler(BaseHTTPRequestHandler):
 def ensure_tunnel():
     host = os.environ.get("AUTOCUA_HOST")
     if not host:
-        ip = Path("/tmp/autocua-ip")
-        if ip.exists():
-            host = ip.read_text().strip()
-            os.environ["AUTOCUA_HOST"] = host
-    if not host:
         print("Set AUTOCUA_HOST to the instance public IP first.", file=sys.stderr)
         sys.exit(1)
     try:
@@ -172,12 +168,13 @@ def ensure_tunnel():
 
 
 def main():
-    ensure_tunnel()
+    if API.startswith("http://127.0.0.1:") or API.startswith("http://localhost:"):
+        ensure_tunnel()
     try:
         urllib.request.urlopen(f"{API}/health", timeout=5)
     except Exception as e:
         print(f"API not reachable at {API}: {e}", file=sys.stderr)
-        print("Run: export AUTOCUA_HOST=... && ./ac.sh tunnel", file=sys.stderr)
+        print("Is the EC2 instance running? Tunnel open? Or set AUTOCUA_API=...", file=sys.stderr)
         sys.exit(1)
 
     httpd = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)

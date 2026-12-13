@@ -53,6 +53,6 @@ If the host has no ElevenLabs key, voice is disabled and typing still works. Che
 
 Ports: room server `4646`, canvas `3737`.
 
-## Cloud computer (MCP)
+## Cloud computer (AutoCua on AWS)
 
-Shared remote browser agent. Paste the config from **[autocua-cloud/MCP.md](autocua-cloud/MCP.md)** into Cursor — no tunnel needed. Ops/demo: [autocua-cloud/README.md](autocua-cloud/README.md).
+Shared remote browser agent on EC2. Deploy guide: **[autocua-cloud/DEPLOY.md](autocua-cloud/DEPLOY.md)**. Connect / MCP: [autocua-cloud/README.md](autocua-cloud/README.md), [autocua-cloud/MCP.md](autocua-cloud/MCP.md).
